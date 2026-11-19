@@ -1,0 +1,9 @@
+IMPERIO DORADO · FINANZAS PERSONALES
+
+Abre index.html en Edge o Chrome y crea una cuenta personal con usuario y contraseña.
+
+Cada cuenta y sus datos financieros se guardan localmente en el navegador de esta computadora. No se sincronizan con otros dispositivos. La contraseña se guarda como hash local.
+
+La primera apertura de esta versión borra una sola vez los datos anteriores de Imperio Dorado en ese navegador: cuentas locales anteriores, sesiones, preferencias, movimientos y la base IndexedDB. Después puedes crear una cuenta nueva y empezar con los datos vacíos.
+
+Los respaldos se descargan desde Mi perfil. Restaurar una copia reemplaza los datos financieros de la cuenta activa.

@@ -1,0 +1,29 @@
+/* Imperio Dorado: CSS modularizado. Los módulos se importan en el orden original para conservar la cascada. */
+@import url("01_base_responsive.css");
+/* Base, estructura y adaptación responsive */
+@import url("02_acceso_temas_iniciales.css");
+/* Acceso, autenticación y temas iniciales */
+@import url("03_perfil_configuracion.css");
+/* Perfil personal y configuración */
+@import url("04_finanzas_presupuestos_metas.css");
+/* Presupuestos, metas, comparativas y movimientos */
+@import url("05_tema_y_componentes_financieros.css");
+/* Tema y componentes financieros */
+@import url("06_refinamientos_componentes.css");
+/* Refinamientos de tarjetas, metas y modales */
+@import url("07_temas_perfil_contraste.css");
+/* Temas, perfil y contraste */
+@import url("08_tema_moka_y_perfil.css");
+/* Tema Moka y componentes de perfil */
+@import url("09_recurrentes_habitos_limites.css");
+/* Gastos recurrentes, hábitos y límites */
+@import url("10_panel_mascota_motivacion.css");
+/* Panel, historial, mascota y motivación */
+@import url("11_botones_y_relieve.css");
+/* Botones, estados e interacción visual */
+@import url("12_paleta_global_contraste.css");
+/* Paleta global y contraste */
+@import url("13_tema_azul_componentes.css");
+/* Tema azul, tarjetas, notificaciones y decoración */
+@import url("14_ajustes_finales.css");
+/* Ajustes finales y reglas responsive */
