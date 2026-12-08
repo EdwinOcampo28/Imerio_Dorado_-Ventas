@@ -45,11 +45,6 @@
     line-height:1.4;
     color:#705d4d
 }
-#view-dashboard .category-list .category-value,
-#view-dashboard .category-foot b,
-#view-dashboard .recent-panel .table-scroll td.align-right {
-    color:#3bcacd!important
-}
 .limit-remaining-track {
     height:5px;
     background:#e2d5c5;

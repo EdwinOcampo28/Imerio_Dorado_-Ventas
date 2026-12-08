@@ -39,6 +39,7 @@ const catIcons={
     'Educación':'▤',
     'Ropa':'◇',
     'Mascotas':'♧',
+    'Mama':'♡',
     'Deudas':'↔'
 }
 ;
@@ -60,7 +61,6 @@ const state={
     }
     ,
     metas:[],
-    pendientes:[],
     deudas:[],
     cierres:[],
     view:'dashboard',
@@ -71,6 +71,9 @@ const state={
 ;
 const STORE_KEY='imperio_dorado_finanzas_local_v1';
 const TRACKING_START_DEFAULT='2026-10-15';
+const FEATURE_EFFECTIVE_DATE='2026-11-30';
+const INCOME_PEOPLE=['Don Néstor','Junior','Peinado','Venegiros','Luzmila','Cristian','Carlos Rojas','Pipe','Pilar','Oficina','Dolly','Daza','Jhefry','Fabio','Yanet','Jhon','Christian GG','Angie','Don Manuel','Deici','Pedro','Tato','Fabian','Sr Santiago','A’nderson Gallo','Opus','Dayana','Ñema','Anderson','Rowan','Yesid','Ivan'];
+const INCOME_AMOUNT_PRESETS=[{value:'5000',label:'5.000'},{value:'10000',label:'10.000'},{value:'15000',label:'15.000'},{value:'20000',label:'20.000'},{value:'25000',label:'25.000'},{value:'30000',label:'30.000'}];
 const DEFAULT_CONFIG={limite_diario:0,limite_semanal:0,limites_categoria_mensuales:{},fecha_inicio_control:TRACKING_START_DEFAULT};
 const BROWSER_DB_NAME='ImperioDoradoLocal';
 const BROWSER_DB_VERSION=1;
@@ -85,9 +88,7 @@ function safeSet(key,value){
     try{localStorage.setItem(key,value);return true}
     catch(e){throw new Error('El navegador no pudo guardar la información. Descarga un respaldo y revisa el espacio disponible.')}
 }
-function safeRemove(key){try{localStorage.removeItem(key)}catch(e){}}
 function safeSessionGet(key){try{return sessionStorage.getItem(key)}catch(e){return null}}
-function safeSessionSet(key,value){try{sessionStorage.setItem(key,value)}catch(e){}}
 function safeSessionRemove(key){try{sessionStorage.removeItem(key)}catch(e){}}
 const DATA_RESET_MARKER='imperio_dorado_data_reset_v2';
 async function clearLegacyLocalDataOnce(){
@@ -99,7 +100,7 @@ async function clearLegacyLocalDataOnce(){
             if(ownedKeys.includes(key)||key?.startsWith(STORE_KEY+':'))localStorage.removeItem(key)
         }
         sessionStorage.removeItem('imperio_dorado_session_local_v1')
-    }catch(error){throw new Error('No se pudieron borrar los datos anteriores de Imperio Dorado en este navegador.')}
+    }catch(error){throw new Error('No se pudieron borrar los datos anteriores de Imperio Dorado.')}
     if(window.indexedDB){
         await new Promise((resolve,reject)=>{
             const request=indexedDB.deleteDatabase(BROWSER_DB_NAME);
@@ -114,11 +115,8 @@ function defaultStore(){
     return {
         recurrentes:[],notifications:[],gastos:[],
         config:JSON.parse(JSON.stringify(DEFAULT_CONFIG)),alerts:[],
-        presupuestos:{mensual:0,categorias:{}},metas:[],pendientes:[],deudas:[],cierres:[]
+        presupuestos:{mensual:0,categorias:{}},metas:[],deudas:[],cierres:[]
     }
-}
-function emptyStore(){
-    return defaultStore()
 }
 function normalizeStore(value){
     const fallback=defaultStore();
@@ -127,7 +125,12 @@ function normalizeStore(value){
     config.limites_categoria_mensuales={...(DEFAULT_CONFIG.limites_categoria_mensuales||{}),...(config.limites_categoria_mensuales||{})};
     return {
         ...fallback,...value,
-        gastos:value.gastos.map((g,i)=>({...g,id:Number(g?.id)||i+1,monto:Number(g?.monto)||0,categoria:String(g?.categoria||'Otros'),descripcion:String(g?.descripcion||''),fecha:String(g?.fecha||''),tipo:g?.tipo==='ingreso'?'ingreso':'gasto'})),
+        gastos:value.gastos.map((g,i)=>{
+            const movement={...g,id:Number(g?.id)||i+1,monto:Number(g?.monto)||0,categoria:String(g?.categoria||'Otros'),descripcion:String(g?.descripcion||''),fecha:String(g?.fecha||''),tipo:g?.tipo==='ingreso'?'ingreso':'gasto'};
+            if(movement.tipo==='ingreso')movement.estadoPago=g?.estadoPago==='pendiente'?'pendiente':'pago';
+            else delete movement.estadoPago;
+            return movement
+        }),
         config,
         alerts:Array.isArray(value.alerts)?value.alerts:[],
         recurrentes:Array.isArray(value.recurrentes)?value.recurrentes.filter(r=>r&&typeof r==='object'&&r.nombre&&Number(r.monto)>0&&/^\d{4}-\d{2}-\d{2}$/.test(r.proximaFecha||'')):[],
@@ -205,7 +208,7 @@ function trackingStart(){
 }
 function isCountedMovement(g,
 end=todayISO()){
-    return !!g&&/^\d{4}-\d{2}-\d{2}$/.test(String(g.fecha||''))&&g.fecha>=trackingStart()&&g.fecha<=end
+    return !!g&&(g.tipo!=='ingreso'||g.estadoPago!=='pendiente')&&/^\d{4}-\d{2}-\d{2}$/.test(String(g.fecha||''))&&g.fecha>=trackingStart()&&g.fecha<=end
 }
 function countedMovements(items,
 end=todayISO()){

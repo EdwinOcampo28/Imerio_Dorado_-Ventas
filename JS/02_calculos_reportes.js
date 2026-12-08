@@ -59,9 +59,19 @@ function calcDashboard(){
         Number(lastClosedMonth.slice(5,7)),
         1
     )):'';
-    const balanceMovements=gs.filter(g=>!balanceStart||g.fecha>=balanceStart),
+    const balanceFrom=[trackingStart(),balanceStart,FEATURE_EFFECTIVE_DATE].filter(Boolean).sort().pop(),
+    balanceMovements=gs.filter(g=>!balanceStart||g.fecha>=balanceStart),
     balanceExpenses=balanceMovements.filter(g=>(g.tipo||'gasto')==='gasto'),
-    balanceIncome=balanceMovements.filter(g=>g.tipo==='ingreso');
+    balanceIncome=balanceMovements.filter(g=>g.tipo==='ingreso'),
+    savingsOutflow=(localDB.metas||[]).reduce((total,goal)=>{
+        const contributions=Array.isArray(goal.aportes)?goal.aportes:[];
+        return total+contributions.reduce((sum,item)=>{
+            const date=String(item.fecha||'');
+            const registeredAt=Date.parse(item.registradoEn||''),effectiveAt=Date.parse(`${FEATURE_EFFECTIVE_DATE}T00:00:00`);
+            if(item.tipo==='saldo previo'||!Number.isFinite(registeredAt)||registeredAt<effectiveAt||!/^\d{4}-\d{2}-\d{2}$/.test(date))return sum;
+            return date>=balanceFrom&&date<=today?sum+Math.max(0,Number(item.monto)||0):sum
+        },0)
+    },0);
     return {
         total,
         count:expenses.length,
@@ -77,7 +87,7 @@ function calcDashboard(){
         weekly_limit:Number(localDB.config.limite_semanal)||0,
         income_total:sum(income),
         income_month:sum(monthIncome),
-        balance_available:sum(balanceIncome)-sum(balanceExpenses),
+        balance_available:sum(balanceIncome)-sum(balanceExpenses)-savingsOutflow,
         net_month:sum(monthIncome)-sum(monthGs),
         previous_month_total:prevTotal,
         expenses:sum(expenses)

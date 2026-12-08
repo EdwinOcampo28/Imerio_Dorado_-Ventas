@@ -64,22 +64,40 @@ frequency){
 }
 function renderTransactions(){
     const q=($('#searchInput')?.value||'').toLowerCase().trim(),
-    cat=$('#categoryFilter')?.value||'',
+    selectedCategory=$('#categoryFilter')?.value||'',
     month=$('#monthFilter')?.value||'',
-    kind=$('#typeFilter')?.value||'';
-    let items=[...state.gastos].filter(g=>(!q||`${g.descripcion} ${g.categoria} ${g.fecha}`.toLowerCase().includes(q))&&(!cat||g.categoria===cat)&&(!month||g.fecha.startsWith(month))&&(!kind||(g.tipo||'gasto')===kind)).sort((a,
+    kind=$('#typeFilter')?.value||'',
+    incomeNames=INCOME_PEOPLE,
+    incomeSourceName=g=>{
+        const category=normalizeMovementText(g.categoria||''),description=normalizeMovementText(g.descripcion||'');
+        return incomeNames.find(name=>normalizeMovementText(name)===category)||incomeNames.find(name=>description===normalizeMovementText(name)||description.startsWith(`${normalizeMovementText(name)} `)||description.startsWith(`pago recibido de ${normalizeMovementText(name)}`))||''
+    },
+    statusFilter=$('#paymentStatusFilter');
+    if(statusFilter){statusFilter.hidden=kind==='gasto';if(kind==='gasto')statusFilter.value=''}
+    const status=statusFilter?.value||'',
+    selectedIncomeName=selectedCategory.startsWith('income:')?selectedCategory.slice(7):'',
+    cat=(kind==='ingreso'&&!selectedIncomeName||kind==='gasto'&&selectedIncomeName)?'':selectedCategory,
+    incomeName=cat.startsWith('income:')?cat.slice(7):'';
+    const categoryMatches=g=>!cat?true:incomeName?g.tipo==='ingreso'&&incomeSourceName(g)===incomeName:g.tipo!=='ingreso'&&g.categoria===cat,
+    showIncomeStatus=kind!=='gasto';
+    $('#incomeStatusHeader').hidden=!showIncomeStatus;
+    $('#allRows').classList.toggle('expenses-only',!showIncomeStatus);
+    let items=[...state.gastos].filter(g=>(!q||`${g.descripcion} ${g.categoria} ${g.fecha}`.toLowerCase().includes(q))&&categoryMatches(g)&&(!month||g.fecha.startsWith(month))&&(!kind||(g.tipo||'gasto')===kind)&&(!status||(g.tipo==='ingreso'&&(g.estadoPago||'pago')===status))).sort((a,
     b)=>b.fecha.localeCompare(a.fecha)||b.id-a.id);
     $('#resultCount').textContent=`${items.length} ${items.length===1?'registro':'registros'}`;
     $('#tableFootCount').textContent=`${items.length} registros`;
+    $('#visibleTotalLabel').textContent=incomeName?`Total recibido de ${incomeName}`:kind==='ingreso'?'Total de ingresos':'Total visible';
     $('#visibleTotal').textContent=money(items.filter(g=>isCountedMovement(g)).reduce((s,
     g)=>s+(g.tipo==='ingreso'?Number(g.monto):-Number(g.monto)),
     0));
-    $('#allRows').innerHTML=items.length?items.map(g=>`<tr><td>${g.id}</td><td><div class="expense-description"><span class="expense-icon">${catIcons[g.categoria]||'◇'}</span><div>${esc(g.descripcion)}</div></div></td><td>${g.tipo==='ingreso'?'<small class="movement-kind income-value">Ingreso</small>':`<span class="category-chip">${esc(g.categoria)}</span><small class="movement-kind">Gasto</small>`}</td><td>${movementDateLabel(g)}${g.fecha<trackingStart()?'<small class="movement-kind historical-movement">Histórico · no cuenta</small>':''}</td><td class="align-right amount-cell ${g.tipo==='ingreso'?'income-value':''} ${g.fecha<trackingStart()?'historical-amount':''}">${g.tipo==='ingreso'?'+':'−'} ${money(g.monto)}</td><td><div class="action-buttons"><button class="icon-btn" title="Editar gasto" data-edit="${g.id}">✎</button><button class="icon-btn delete" title="Eliminar gasto" data-delete="${g.id}">×</button></div></td></tr>`).join(''):emptyRow(6,
+    $('#allRows').innerHTML=items.length?items.map(g=>`<tr><td>${g.id}</td><td><div class="expense-description"><span class="expense-icon">${catIcons[g.categoria]||'◇'}</span><div>${esc(g.descripcion)}</div></div></td><td>${g.tipo==='ingreso'?`<span class="category-chip">${esc(incomeSourceName(g)||'Ingreso')}</span> <small class="movement-kind income-value">Ingreso</small>`:`<span class="category-chip">${esc(g.categoria)}</span><small class="movement-kind">Gasto</small>`}</td><td class="movement-status-cell">${g.tipo==='ingreso'?`<select class="movement-status-select" data-movement-status="${g.id}" data-state="${g.estadoPago||'pago'}" aria-label="Estado del ingreso ${esc(g.descripcion)}"><option value="pago"${(g.estadoPago||'pago')==='pago'?' selected':''}>Pago</option><option value="pendiente"${g.estadoPago==='pendiente'?' selected':''}>Pendiente</option></select>`:'<span class="movement-no-status" aria-label="Sin estado para gastos">—</span>'}</td><td>${movementDateLabel(g)}${g.fecha<trackingStart()?'<small class="movement-kind historical-movement">Histórico · no cuenta</small>':''}</td><td class="align-right amount-cell ${g.tipo==='ingreso'?'income-value':'expense-value'} ${g.fecha<trackingStart()?'historical-amount':''}">${g.tipo==='ingreso'?'+':'−'} ${money(g.monto)}</td><td><div class="action-buttons"><button class="icon-btn" title="Editar gasto" data-edit="${g.id}">✎</button><button class="icon-btn delete" title="Eliminar gasto" data-delete="${g.id}">×</button></div></td></tr>`).join(''):emptyRow(showIncomeStatus?7:6,
     'No hay movimientos que coincidan con los filtros.');
-    $('#categoryFilter').innerHTML='<option value="">Todas las categorías</option>'+[...new Set([...state.categories,
-    ...state.gastos.map(g=>g.categoria)])].filter(c=>!isIncomeCategory(c)).map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')+'';
-    const catKeep=cat;
-    $('#categoryFilter').value=catKeep;
+    const expenseCategories=[...new Set([...state.categories,...state.gastos.filter(g=>g.tipo!=='ingreso').map(g=>g.categoria)])].filter(c=>!isIncomeCategory(c));
+    let categoryOptions=`<option value="">${kind==='ingreso'?'Todos los ingresos':'Todas las categorías'}</option>`;
+    if(kind!=='ingreso')categoryOptions+='<optgroup label="Categorías de gastos">'+expenseCategories.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')+'</optgroup>';
+    if(kind!=='gasto')categoryOptions+='<optgroup label="Ingresos por persona">'+incomeNames.map(name=>`<option value="income:${esc(name)}">${esc(name)}</option>`).join('')+'</optgroup>';
+    $('#categoryFilter').innerHTML=categoryOptions;
+    $('#categoryFilter').value=cat;
     if($('#typeFilter'))$('#typeFilter').value=kind;
     const months=[...new Set(state.gastos.map(g=>g.fecha.slice(0,
     7)))].sort().reverse();

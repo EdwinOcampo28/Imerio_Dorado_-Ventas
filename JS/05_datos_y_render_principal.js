@@ -7,7 +7,6 @@ function setData(data){
     if(data.dashboard)state.dashboard=data.dashboard;
     if(data.presupuestos)state.presupuestos=data.presupuestos;
     if(data.metas)state.metas=data.metas;
-    if(data.pendientes)state.pendientes=data.pendientes;
     if(data.deudas)state.deudas=data.deudas;
     if(data.cierres)state.cierres=data.cierres;
 }

@@ -56,7 +56,7 @@ function renderMonthlyClose(){
     money(close.saldo)]];
     $('#monthlyClosePreview').innerHTML=stats.map(([label,
     value],
-    i)=>`<article class="panel close-stat"><span>${label}</span><strong class="${i===2&&close.diferenciaPresupuesto<0?'negative-value':''}">${value}</strong><small>${i===0?'Límite configurado':i===1?`${
+    i)=>`<article class="panel close-stat"><span>${label}</span><strong class="${i===1?'expense-value':i===2?(close.diferenciaPresupuesto<0?'negative-value':'income-value'):i===3?(close.saldo<0?'negative-value':'income-value'):''}">${value}</strong><small>${i===0?'Límite configurado':i===1?`${
         close.cantidadMovimientos
     }
     movimiento(s)`:i===2?(close.diferenciaPresupuesto<0?'Presupuesto excedido':'Disponible frente al presupuesto'):'Ingresos menos gastos'}</small></article>`).join('');
@@ -122,20 +122,22 @@ async function passwordHash(password,salt){
     return [...new Uint8Array(bits)].map(b=>b.toString(16).padStart(2,'0')).join('')
 }
 async function makePasswordRecord(password){const salt=passwordSalt();return {salt,hash:await passwordHash(password,salt)}}
-function setLocalSession(user){safeSessionSet(LOCAL_SESSION_KEY,JSON.stringify({id:user.id,expira:Date.now()+12*60*60*1000}))}
-function clearLocalSession(){safeSessionRemove(LOCAL_SESSION_KEY)}
+function setLocalSession(user){safeSet(LOCAL_SESSION_KEY,JSON.stringify({id:user.id}));safeSessionRemove(LOCAL_SESSION_KEY)}
+function clearLocalSession(){try{localStorage.removeItem(LOCAL_SESSION_KEY)}catch(e){}safeSessionRemove(LOCAL_SESSION_KEY)}
 function currentLocalUser(){
     let session=null;
-    try{session=JSON.parse(safeSessionGet(LOCAL_SESSION_KEY)||'null')}catch(e){}
-    if(!session?.id||Number(session.expira)<Date.now())return null;
-    return localAuthData.users.find(item=>String(item.id)===String(session.id))||null
+    try{session=JSON.parse(safeGet(LOCAL_SESSION_KEY)||safeSessionGet(LOCAL_SESSION_KEY)||'null')}catch(e){}
+    if(!session?.id)return null;
+    const user=localAuthData.users.find(item=>String(item.id)===String(session.id))||null;
+    if(user){safeSet(LOCAL_SESSION_KEY,JSON.stringify({id:user.id}));safeSessionRemove(LOCAL_SESSION_KEY)}
+    return user
 }
 function publicLocalUser(user){return {id:user.id,username:user.username,nombre:user.nombre}}
 async function loadFinanceForUser(user,{newUser=false}={}){
     const key='finance:user:'+String(user.id),stored=await readBrowserRecord(key).catch(()=>null),raw=safeGet(localFinanceStorageKey(key));
     if(stored)localDB=normalizeStore(stored);
-    else if(raw){try{localDB=normalizeStore(JSON.parse(raw))}catch(e){localDB=emptyStore()}}
-    else if(newUser)localDB=emptyStore();
+    else if(raw){try{localDB=normalizeStore(JSON.parse(raw))}catch(e){localDB=defaultStore()}}
+    else if(newUser)localDB=defaultStore();
     currentFinanceKey=key;persist();await flushBrowserWrites()
 }
 function configureAuthView(mode){
@@ -143,13 +145,14 @@ function configureAuthView(mode){
     const registration=mode==='register',toggle=$('#authModeToggle');
     $('#authScreen').hidden=false;document.body.classList.add('auth-locked');
     $('#authTitle').textContent=registration?'Crear cuenta personal':'Iniciar sesión';
-    $('#authDescription').textContent=registration?'Registra una cuenta personal para empezar. Tus datos quedan en este navegador.':'Entra a tu cuenta personal guardada en este navegador.';
+    $('#authDescription').textContent=registration?'Registra una cuenta personal para empezar.':'Ingresa con tu usuario y contraseña.';
     $('#authSubmit').textContent=registration?'Crear cuenta':'Iniciar sesión';
     $('#authFullNameWrap').hidden=!registration;$('#authFullName').required=registration;
     $('#authConfirmWrap').hidden=!registration;$('#authConfirm').required=registration;
-    const password=$('#authPassword');password.minLength=registration?8:0;password.maxLength=72;
+    const password=$('#authPassword'),confirmation=$('#authConfirm');password.minLength=registration?3:0;password.maxLength=registration?10:72;
+    confirmation.minLength=registration?3:0;confirmation.maxLength=registration?10:72;
     password.autocomplete=registration?'new-password':'current-password';
-    $('#authPasswordHint').textContent=registration?'Al crear la cuenta: entre 8 y 72 caracteres.':'Ingresa tu contraseña.';
+    $('#authPasswordHint').textContent=registration?'Entre 3 y 10 caracteres.':'Ingresa tu contraseña.';
     $('#authError').hidden=true;$('#authForm').reset();
     toggle.hidden=false;toggle.textContent=registration?'Volver a iniciar sesión':'Crear cuenta personal';
     setTimeout(()=>$('#authUsername').focus(),50)
@@ -158,7 +161,7 @@ function unlockApp(){document.body.classList.remove('auth-locked');$('#authScree
 async function registerLocalAccount(payload){
     const username=String(payload.username||'').trim(),password=String(payload.password||''),nombre=String(payload.nombre||'').trim();
     if(!/^[A-Za-z0-9._-]{3,40}$/.test(username))throw new Error('El usuario debe tener entre 3 y 40 caracteres: letras, números, punto, guion o guion bajo.');
-    if(password.length<8||password.length>72)throw new Error('La contraseña debe tener entre 8 y 72 caracteres.');
+    if(password.length<3||password.length>10)throw new Error('La contraseña debe tener entre 3 y 10 caracteres.');
     if(!nombre||nombre.length>100)throw new Error('Escribe tu nombre (máximo 100 caracteres).');
     if(localAuthData.users.some(user=>usernameKey(user.username)===usernameKey(username)))throw new Error('Ese usuario ya existe. Prueba con otro.');
     const credential=await makePasswordRecord(password),id=Number(localAuthData.nextUserId)||1;
@@ -208,16 +211,16 @@ function wireAuthenticatedControls(){
     if($('#profileBtn'))$('#profileBtn').onclick=()=>switchView('profile');
     if($('#currentPassword'))$('#currentPassword').minLength=0;
     if($('#currentPassword'))$('#currentPassword').maxLength=72;
-    if($('#newPassword'))$('#newPassword').minLength=8;
-    if($('#newPassword'))$('#newPassword').maxLength=72;
-    if($('#confirmPassword'))$('#confirmPassword').minLength=8;
-    if($('#confirmPassword'))$('#confirmPassword').maxLength=72;
-    if($('#passwordPolicyHint'))$('#passwordPolicyHint').textContent='Nueva contraseña: entre 8 y 72 caracteres.';
+    if($('#newPassword'))$('#newPassword').minLength=3;
+    if($('#newPassword'))$('#newPassword').maxLength=10;
+    if($('#confirmPassword'))$('#confirmPassword').minLength=3;
+    if($('#confirmPassword'))$('#confirmPassword').maxLength=10;
+    if($('#passwordPolicyHint'))$('#passwordPolicyHint').textContent='Nueva contraseña: entre 3 y 10 caracteres.';
     const form=$('#passwordForm');
     if(form){
         const updatePassword=async()=>{
             const current=$('#currentPassword').value,next=$('#newPassword').value,confirmPass=$('#confirmPassword').value;
-            if(next.length<8||next.length>72){toast('La nueva contraseña debe tener entre 8 y 72 caracteres.','error');return}
+            if(next.length<3||next.length>10){toast('La nueva contraseña debe tener entre 3 y 10 caracteres.','error');return}
             if(next!==confirmPass){toast('Las nuevas contraseñas no coinciden.','error');return}
             try{
                 const user=localAuthData.users.find(item=>String(item.id)===String(authUser.id));

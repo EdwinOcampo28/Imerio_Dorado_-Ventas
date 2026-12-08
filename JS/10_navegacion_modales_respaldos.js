@@ -43,31 +43,110 @@ function openModal(g=null){
     $('#saveExpense').textContent=g?'Guardar cambios':'Guardar movimiento';
     $('#movementTypeInput').value=g?.tipo||'gasto';
     $('#movementTypeInput').disabled=!!g;
-    $('#amountInput').value=g?g.monto:' ';
     $('#amountInput').value=g?g.monto:'';
-    const expenseCategories=[...new Set([...state.categories,
-    ...state.gastos.map(x=>x.categoria)])].filter(c=>!isIncomeCategory(c));
-    if(!expenseCategories.length)expenseCategories.push('Otros');
-    $('#categoryInput').innerHTML=expenseCategories.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
-    $('#categoryInput').value=g?.categoria||state.categories[0]||'Otros';
-    syncCategoryForMovement();
+    $('#paymentStatusInput').value=g?.estadoPago||'pago';
     $('#dateInput').value=g?.fecha||todayISO();
+    populateExpenseCategories(g?.categoria||'');
+    syncCategoryForMovement();
     $('#descriptionInput').value=g?.descripcion||'';
     $('#expenseModal').hidden=false;
     setTimeout(()=>$('#amountInput').focus(),
     60)
 }
+function hideFieldSuggestionMenu(inputId){
+    const input=$(`#${inputId}`),menu=$(`#${inputId==='amountInput'?'amountSuggestionMenu':'descriptionSuggestionMenu'}`);
+    if(menu)menu.hidden=true;
+    if(input)input.setAttribute('aria-expanded','false')
+}
+function hideAllFieldSuggestionMenus(){
+    hideFieldSuggestionMenu('amountInput');
+    hideFieldSuggestionMenu('descriptionInput')
+}
+function fieldSuggestionOptions(inputId){
+    const income=$('#movementTypeInput').value==='ingreso';
+    if(inputId==='amountInput'&&income&&todayISO()>=FEATURE_EFFECTIVE_DATE)return INCOME_AMOUNT_PRESETS;
+    if(inputId==='descriptionInput'&&!income&&$('#categoryInput').value==='Comida'){
+        return [{value:'empanada & Jugos',label:'Desayuno',detail:'empanada & Jugos'}]
+    }
+    return []
+}
+function renderFieldSuggestionMenu(inputId){
+    const input=$(`#${inputId}`),menu=$(`#${inputId==='amountInput'?'amountSuggestionMenu':'descriptionSuggestionMenu'}`),options=fieldSuggestionOptions(inputId);
+    if(!input||!menu)return;
+    input.setAttribute('aria-autocomplete',options.length?'list':'none');
+    const query=input.value.trim().toLocaleLowerCase('es-CO'),matches=options.filter(option=>!query||`${option.label} ${option.value} ${option.detail||''}`.toLocaleLowerCase('es-CO').includes(query));
+    if(!matches.length){hideFieldSuggestionMenu(inputId);return}
+    const amount=inputId==='amountInput',heading=amount?'Montos frecuentes':$('#movementTypeInput').value==='ingreso'?'Personas sugeridas':'Desayuno',hint=amount?'Elige un valor':'Toca una opción para completar';
+    menu.innerHTML=`<div class="field-suggestion-heading"><span>${heading}</span><small>${hint}</small></div><div class="field-suggestion-options${amount?' amount-suggestion-options':''}">${matches.map(option=>`<button type="button" class="field-suggestion-option${amount?' amount-suggestion-option':''}" role="option" data-suggestion-value="${esc(option.value)}" aria-label="Usar ${esc(option.detail?`${option.label}: ${option.detail}`:option.label)}">${amount?`<span class="suggestion-currency">$</span><strong>${esc(option.label)}</strong><span class="suggestion-chevron">＋</span>`:`<span class="suggestion-option-copy"><strong>${esc(option.label)}</strong>${option.detail?`<small>${esc(option.detail)}</small>`:''}</span><span class="suggestion-chevron">↗</span>`}</button>`).join('')}</div>`;
+    menu.hidden=false;
+    input.setAttribute('aria-expanded','true')
+}
+function initFieldSuggestionMenus(){
+    const pairs=[['amountInput','amountSuggestionMenu'],['descriptionInput','descriptionSuggestionMenu']];
+    pairs.forEach(([inputId,menuId])=>{
+        const input=$(`#${inputId}`),menu=$(`#${menuId}`);
+        input.addEventListener('focus',()=>renderFieldSuggestionMenu(inputId));
+        input.addEventListener('click',()=>renderFieldSuggestionMenu(inputId));
+        input.addEventListener('input',()=>renderFieldSuggestionMenu(inputId));
+        input.addEventListener('keydown',event=>{
+            if(event.key==='ArrowDown'&&!menu.hidden){event.preventDefault();menu.querySelector('button')?.focus()}
+            if(event.key==='Escape'&&!menu.hidden){event.preventDefault();event.stopPropagation();hideFieldSuggestionMenu(inputId)}
+        });
+        menu.addEventListener('click',event=>{
+            const option=event.target.closest('[data-suggestion-value]');
+            if(!option)return;
+            input.value=option.dataset.suggestionValue;
+            hideFieldSuggestionMenu(inputId);
+            input.focus()
+        });
+        menu.addEventListener('keydown',event=>{
+            if(event.key==='Escape'){event.preventDefault();event.stopPropagation();hideFieldSuggestionMenu(inputId);input.focus();return}
+            if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return;
+            const options=[...menu.querySelectorAll('button')],current=options.indexOf(document.activeElement),step=event.key==='ArrowDown'?1:-1;
+            event.preventDefault();options[(current+step+options.length)%options.length]?.focus()
+        })
+    });
+    $('#categoryInput').addEventListener('change',()=>{
+        if(document.activeElement===$('#descriptionInput'))renderFieldSuggestionMenu('descriptionInput')
+    });
+    document.addEventListener('click',event=>{
+        if(!event.target.closest('.field-suggestion-anchor'))hideAllFieldSuggestionMenus()
+    })
+}
+function populateExpenseCategories(selected=''){
+    if($('#movementTypeInput').value==='ingreso'){
+        const categories=selected&&!INCOME_PEOPLE.includes(selected)?[selected,...INCOME_PEOPLE]:INCOME_PEOPLE;
+        $('#categoryInput').innerHTML='<option value="">Selecciona una persona</option>'+categories.map(category=>`<option value="${esc(category)}">${esc(category==='Ingreso'?'Ingreso general':category)}</option>`).join('');
+        $('#categoryInput').value=categories.includes(selected)?selected:'';
+        return
+    }
+    const effective=todayISO()>=FEATURE_EFFECTIVE_DATE,
+    categories=[...new Set([...state.categories,...state.gastos.filter(g=>g.tipo!=='ingreso').map(g=>g.categoria)])]
+    .filter(category=>!isIncomeCategory(category)&&!INCOME_PEOPLE.includes(category)&&(category!=='Mama'||effective));
+    if(!categories.length)categories.push('Otros');
+    $('#categoryInput').innerHTML=categories.map(category=>`<option value="${esc(category)}">${esc(category)}</option>`).join('');
+    $('#categoryInput').value=categories.includes(selected)?selected:categories[0]
+}
 function syncCategoryForMovement(){
     const isIncome=$('#movementTypeInput').value==='ingreso';
-    $('#categoryFieldWrap').hidden=isIncome;
-    $('#categoryInput').required=!isIncome;
-    if(isIncome)$('#categoryInput').value='Ingreso'
+    const selected=$('#categoryInput').value,
+    category=isIncome?(INCOME_PEOPLE.includes(selected)||isIncomeCategory(selected)?selected:''):(isIncomeCategory(selected)?'':selected);
+    $('#categoryFieldWrap').hidden=false;
+    $('#categoryFieldLabel').innerHTML=isIncome?'Persona <span>*</span>':'Categoría <span>*</span>';
+    $('#descriptionInput').placeholder='Solo Descripción';
+    $('#categoryInput').required=true;
+    $('#paymentStatusField').hidden=!isIncome;
+    $('#paymentStatusInput').required=isIncome;
+    populateExpenseCategories(category);
+    if(document.activeElement===$('#amountInput'))renderFieldSuggestionMenu('amountInput');
+    if(document.activeElement===$('#descriptionInput'))renderFieldSuggestionMenu('descriptionInput')
 }
 function closeModal(){
     $('#expenseModal').hidden=true;
     state.editing=null;
     $('#movementTypeInput').disabled=false;
     $('#expenseForm').reset();
+    hideAllFieldSuggestionMenus();
     syncCategoryForMovement()
 }
 function download(name,
@@ -111,7 +190,7 @@ function backup(){
         notifications:localDB.notifications||[],
         presupuestos:state.presupuestos,
         metas:state.metas,
-        pendientes:state.pendientes||[],
+        pendientes:localDB.pendientes||[],
         deudas:state.deudas||[],
         cierres:state.cierres
     }

@@ -102,10 +102,10 @@ async function renderReport(){
         state.reportData=data;
         $('#reportTitle').textContent=data.title;
         $('#reportTotal').textContent=money(data.total);
-        $('#reportSubtitle').textContent=`Gastos: ${money(data.gastos)} · Ingresos: ${money(data.ingresos)} · Saldo: ${money(data.saldo)}`;
+        $('#reportSubtitle').innerHTML=`Gastos: <strong class="expense-value">${money(data.gastos)}</strong> · Ingresos: <strong class="income-value">${money(data.ingresos)}</strong> · Saldo: <strong class="${data.saldo<0?'report-balance-negative':'report-balance-positive'}">${money(data.saldo)}</strong>`;
         $('#reportCount').textContent=`${data.items.length} registros`;
         $('#reportRows').innerHTML=data.items.length?[...data.items].sort((a,
-        b)=>b.fecha.localeCompare(a.fecha)||b.id-a.id).map(g=>`<tr><td>${g.id}</td><td><div class="expense-description"><span class="expense-icon">${catIcons[g.categoria]||'◇'}</span><div>${esc(g.descripcion)}</div></div></td><td>${g.tipo==='ingreso'?'<small class="movement-kind income-value">Ingreso</small>':`<span class="category-chip">${esc(g.categoria)}</span> <small class="movement-kind">Gasto</small>`}</td><td>${movementDateLabel(g)}${g.fecha<trackingStart()?'<small class="movement-kind historical-movement">Histórico · no cuenta</small>':''}</td><td class="align-right amount-cell ${g.tipo==='ingreso'?'income-value':''} ${g.fecha<trackingStart()?'historical-amount':''}">${g.tipo==='ingreso'?'+':'−'} ${money(g.monto)}</td></tr>`).join(''):emptyRow(5,
+        b)=>b.fecha.localeCompare(a.fecha)||b.id-a.id).map(g=>`<tr><td>${g.id}</td><td><div class="expense-description"><span class="expense-icon">${catIcons[g.categoria]||'◇'}</span><div>${esc(g.descripcion)}</div></div></td><td>${g.tipo==='ingreso'?'<small class="movement-kind income-value">Ingreso</small>':`<span class="category-chip">${esc(g.categoria)}</span> <small class="movement-kind">Gasto</small>`}</td><td>${movementDateLabel(g)}${g.fecha<trackingStart()?'<small class="movement-kind historical-movement">Histórico · no cuenta</small>':''}</td><td class="align-right amount-cell ${g.tipo==='ingreso'?'income-value':'expense-value'} ${g.fecha<trackingStart()?'historical-amount':''}">${g.tipo==='ingreso'?'+':'−'} ${money(g.monto)}</td></tr>`).join(''):emptyRow(5,
         'No hay movimientos en este período.');
         const max=Math.max(1,
         data.gastos,

@@ -4,10 +4,13 @@ function renderDashboard(){
     $('#totalAmount').textContent=money(balance);
     $('#totalAmount').classList.toggle('negative-value',
     balance<0);
+    $('#totalAmount').classList.toggle('income-value',balance>0);
     $('#countTotal').textContent=`${state.gastos.length} ${state.gastos.length===1?'movimiento':'movimientos'}`;
     $('#monthAmount').textContent=money(d.month_total);
+    $('#monthAmount').classList.add('expense-value');
     $('#monthCount').textContent=`${d.month_count} ${d.month_count===1?'gasto':'gastos'} este mes`;
     $('#incomeMonthAmount').textContent=money(d.income_month||0);
+    $('#incomeMonthAmount').classList.add('income-value');
     const budget=Math.max(0,
     Number(state.presupuestos?.mensual)||0),
     spent=Math.max(0,
@@ -48,7 +51,7 @@ function renderDashboard(){
     const recent=[...state.gastos].sort((a,
     b)=>b.fecha.localeCompare(a.fecha)||b.id-a.id).slice(0,
     5);
-    $('#recentRows').innerHTML=recent.length?recent.map(g=>`<tr><td><div class="expense-description"><span class="expense-icon">${catIcons[g.categoria]||'◇'}</span><div>${esc(g.descripcion)}<small>#${g.id}</small></div></div></td><td>${g.tipo==='ingreso'?'<small class="movement-kind income-value">Ingreso</small>':`<span class="category-chip">${esc(g.categoria)}</span> <small class="movement-kind">Gasto</small>`}</td><td>${movementDateLabel(g)}${g.fecha<trackingStart()?'<small class="movement-kind historical-movement">Histórico · no cuenta</small>':''}</td><td class="align-right amount-cell ${g.tipo==='ingreso'?'income-value':''} ${g.fecha<trackingStart()?'historical-amount':''}">${g.tipo==='ingreso'?'+':'−'} ${money(g.monto)}</td></tr>`).join(''):emptyRow(4,
+    $('#recentRows').innerHTML=recent.length?recent.map(g=>`<tr><td><div class="expense-description"><span class="expense-icon">${catIcons[g.categoria]||'◇'}</span><div>${esc(g.descripcion)}<small>#${g.id}</small></div></div></td><td>${g.tipo==='ingreso'?'<small class="movement-kind income-value">Ingreso</small>':`<span class="category-chip">${esc(g.categoria)}</span> <small class="movement-kind">Gasto</small>`}</td><td>${movementDateLabel(g)}${g.fecha<trackingStart()?'<small class="movement-kind historical-movement">Histórico · no cuenta</small>':''}</td><td class="align-right amount-cell ${g.tipo==='ingreso'?'income-value':'expense-value'} ${g.fecha<trackingStart()?'historical-amount':''}">${g.tipo==='ingreso'?'+':'−'} ${money(g.monto)}</td></tr>`).join(''):emptyRow(4,
     'Aún no tienes movimientos registrados.');
     renderLimits(d);
 }

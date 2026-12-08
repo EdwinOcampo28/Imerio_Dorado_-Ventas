@@ -12,19 +12,6 @@ function setGoalEditor(goal=null){
     $('#goalCancelEdit').hidden=!editing;
     if(editing)form.scrollIntoView({behavior:'smooth',block:'nearest'})
 }
-function setPendingEditor(item=null){
-    const form=$('#pendingForm');form.reset();
-    const editing=!!item;
-    $('#pendingId').value=editing?String(item.id):'';
-    $('#pendingPerson').value=editing?item.persona||'':'';
-    $('#pendingAmount').value=editing?Number(item.monto)||'':'';
-    $('#pendingConcept').value=editing?item.concepto||'':'';
-    $('#pendingDueDate').value=editing?item.fechaVencimiento||'':'';
-    $('#pendingNotes').value=editing?item.notas||'':'';
-    $('#pendingSubmitButton').textContent=editing?'✓ Guardar cambios':'＋ Registrar saldo pendiente';
-    $('#pendingCancelEdit').hidden=!editing;
-    if(editing)form.scrollIntoView({behavior:'smooth',block:'nearest'})
-}
 function setDebtEditor(item=null){
     const form=$('#debtForm');form.reset();
     const editing=!!item;
@@ -73,6 +60,11 @@ async function init(){
         $('#mobileMenu').onclick=()=>$('#sidebar').classList.toggle('open');
         $('#movementTypeInput').addEventListener('change',
         syncCategoryForMovement);
+        $('#dateInput').addEventListener('change',()=>{
+            populateExpenseCategories($('#categoryInput').value);
+            syncCategoryForMovement()
+        });
+        initFieldSuggestionMenus();
         $('#recurringForm').addEventListener('submit',
         e=>{
             e.preventDefault();
@@ -175,11 +167,13 @@ async function init(){
         renderTransactions);
         if($('#typeFilter'))$('#typeFilter').addEventListener('change',
         renderTransactions);
+        $('#paymentStatusFilter').addEventListener('change',renderTransactions);
         $('#clearFilters').onclick=()=>{
             $('#searchInput').value='';
             $('#categoryFilter').value='';
             $('#monthFilter').value='';
             if($('#typeFilter'))$('#typeFilter').value='';
+            $('#paymentStatusFilter').value='';
             renderTransactions()
         }
         ;
@@ -214,19 +208,39 @@ async function init(){
             }
         }
         );
+        $('#allRows').addEventListener('change',async e=>{
+            const select=e.target.closest('[data-movement-status]');
+            if(!select)return;
+            const id=Number(select.dataset.movementStatus),movement=state.gastos.find(item=>Number(item.id)===id);
+            if(!movement)return;
+            const status=select.value;
+            select.disabled=true;
+            try{
+                await api(`/api/gastos/${id}/status`,{method:'POST',body:JSON.stringify({estadoPago:status})});
+                await refresh();
+                logNotificationAction('Estado del movimiento actualizado',`${movement.descripcion} · ${status==='pago'?'Pago':'Pendiente'} · ${money(movement.monto)}.`);
+                toast(status==='pago'?'Movimiento marcado como pago.':'Movimiento marcado como pendiente.');
+            }catch(err){
+                select.value=movement.estadoPago||'pago';
+                select.disabled=false;
+                toast(err.message,'error')
+            }
+        });
         $('#expenseForm').addEventListener('submit',
         async e=>{
             e.preventDefault();
-            const payload={
+            const editing=!!state.editing,
+            payload={
                 monto:$('#amountInput').value,
                 tipo:$('#movementTypeInput').value,
-                categoria:$('#movementTypeInput').value==='ingreso'?'Ingreso':$('#categoryInput').value,
+                categoria:$('#categoryInput').value,
+                estadoPago:$('#movementTypeInput').value==='ingreso'?$('#paymentStatusInput').value:undefined,
                 fecha:$('#dateInput').value,
                 descripcion:$('#descriptionInput').value.trim()
             }
             ;
             try{
-                const endpoint=state.editing?`/api/gastos/${state.editing}/edit`:'/api/gastos';
+                const endpoint=editing?`/api/gastos/${state.editing}/edit`:'/api/gastos';
                 const result=await api(endpoint,
                 {
                     method:'POST',
@@ -236,8 +250,8 @@ async function init(){
                 closeModal();
                 await refresh();
                 if(state.view==='reports')await renderReport();
-                toast(state.editing?'Movimiento actualizado.':'Movimiento registrado correctamente.');
-                logNotificationAction(state.editing?'Movimiento actualizado':'Movimiento registrado',
+                toast(editing?'Movimiento actualizado.':'Movimiento registrado correctamente.');
+                logNotificationAction(editing?'Movimiento actualizado':'Movimiento registrado',
                 `${payload.tipo==='ingreso'?'Ingreso':'Gasto'}: ${payload.descripcion} · ${money(payload.monto)}.`);
                 if(result.alerts_created?.length)toast(`Se generaron ${result.alerts_created.length} alerta(s) de gasto.`,
                 'error')
@@ -300,6 +314,7 @@ async function init(){
                 state.metas=r.metas;
                 setGoalEditor();
                 renderGoals();
+                state.dashboard=calcDashboard();renderDashboard();
                 if(goalId){
                     logNotificationAction('Meta de ahorro actualizada',goalName+' · Objetivo: '+money(goalTarget)+'.');
                     toast('Meta de ahorro actualizada.')
@@ -332,7 +347,7 @@ async function init(){
                 }
                 );
                 state.metas=r.metas;
-                renderGoals();
+                state.dashboard=calcDashboard();renderGoals();renderDashboard();
                 const updatedGoal=state.metas.find(g=>Number(g.id)===goalId),
                 latestContribution=updatedGoal?.aportes?.slice(-1)[0],
                 appliedContribution=Number(latestContribution?.monto)||requestedContribution;
@@ -370,67 +385,10 @@ async function init(){
             if(!goal||!confirm('¿Eliminar la meta '+goal.nombre+'?'))return;
             try{
                 const r=await api('/api/goals/'+goal.id,{method:'DELETE'});
-                state.metas=r.metas;renderGoals();
+                state.metas=r.metas;state.dashboard=calcDashboard();renderGoals();renderDashboard();
                 logNotificationAction('Meta eliminada','Se eliminó '+goal.nombre+' · Ahorro: '+money(goal.ahorrado)+' de '+money(goal.objetivo)+'.','warning');
                 toast('Meta eliminada.')
             }catch(err){toast(err.message,'error')}
-        });
-        $('#pendingForm').addEventListener('submit',async e=>{
-            e.preventDefault();
-            const pendingId=Number($('#pendingId').value)||0,
-            persona=$('#pendingPerson').value.trim(),
-            monto=Number($('#pendingAmount').value),
-            concepto=$('#pendingConcept').value.trim(),
-            fechaVencimiento=$('#pendingDueDate').value,
-            nota=$('#pendingNotes').value.trim();
-            try{
-                const r=await api(pendingId?'/api/pending/'+pendingId:'/api/pending',{
-                    method:pendingId?'PUT':'POST',
-                    body:JSON.stringify({persona,monto,concepto,fecha:todayISO(),fechaVencimiento,notas:nota})
-                });
-                state.pendientes=r.pendientes;setPendingEditor();renderPendingBalances();
-                if(pendingId){
-                    logNotificationAction('Saldo pendiente actualizado',persona+' · Total acordado: '+money(monto)+(concepto?' · '+concepto:'')+'.');
-                    toast('Saldo pendiente actualizado.')
-                }else{
-                    const notificationDetails=[persona+' te debe '+money(monto),concepto?'Concepto: '+concepto:'',fechaVencimiento?'Fecha acordada: '+fmtDate(fechaVencimiento):'',nota?'Nota: '+nota:''].filter(Boolean).join(' · ');
-                    logNotificationAction('Nuevo saldo pendiente',notificationDetails);
-                    toast('Saldo pendiente de '+persona+' registrado por separado.')
-                }
-            }catch(err){toast(err.message,'error')}
-        });
-        $('#pendingCancelEdit').addEventListener('click',()=>setPendingEditor());
-        $('#pendingList').addEventListener('submit',async e=>{
-            const form=e.target.closest('[data-pending-payment]');if(!form)return;e.preventDefault();
-            const pendingId=Number(form.dataset.pendingPayment),
-            requestedPayment=Number(form.elements.abono.value),
-            previousPending=state.pendientes.find(item=>Number(item.id)===pendingId);
-            try{
-                if(!previousPending)throw new Error('No encontré ese saldo pendiente. Actualiza la lista e inténtalo de nuevo.');
-                const r=await api('/api/pending/'+pendingId,{method:'POST',body:JSON.stringify({abono:requestedPayment})});
-                state.pendientes=r.pendientes;renderPendingBalances();
-                const updatedPending=state.pendientes.find(item=>Number(item.id)===pendingId),
-                remaining=Math.max(0,Number(updatedPending?.monto||0)-Number(updatedPending?.abonado||0)),
-                person=updatedPending?.persona||previousPending.persona,
-                concept=updatedPending?.concepto||previousPending.concepto||'';
-                logNotificationAction('Abono registrado a saldo pendiente',`${person} · Abono: ${money(requestedPayment)} · Saldo restante: ${money(remaining)}${concept?` · ${concept}`:''}.`);
-                if(remaining===0)logNotificationAction('Saldo pendiente saldado',`${person} · Total acordado: ${money(updatedPending?.monto||previousPending.monto)} · Total abonado: ${money(updatedPending?.abonado||0)}${concept?` · ${concept}`:''}.`);
-                toast(remaining===0?'Saldo pendiente pagado completamente.':'Abono registrado. El saldo pendiente se actualizó.')
-            }
-            catch(err){toast(err.message,'error')}
-        });
-        $('#pendingList').addEventListener('click',async e=>{
-            const edit=e.target.closest('[data-pending-edit]');
-            if(edit){
-                const item=state.pendientes.find(x=>Number(x.id)===Number(edit.dataset.pendingEdit));
-                if(item)setPendingEditor(item);
-                return
-            }
-            const button=e.target.closest('[data-pending-delete]');if(!button)return;
-            const item=state.pendientes.find(x=>Number(x.id)===Number(button.dataset.pendingDelete));
-            if(!item||!confirm('¿Eliminar el saldo pendiente de '+item.persona+'?'))return;
-            try{const r=await api('/api/pending/'+item.id,{method:'DELETE'});state.pendientes=r.pendientes;renderPendingBalances();toast('Saldo pendiente eliminado.')}
-            catch(err){toast(err.message,'error')}
         });
         $('#debtForm').addEventListener('submit',async e=>{
             e.preventDefault();

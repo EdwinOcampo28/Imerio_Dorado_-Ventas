@@ -171,10 +171,10 @@
     font-weight:800
 }
 .view .panel :is(p,label),
-.view .panel small:not(.movement-kind):not(.historical-movement):not(.income-value):not(.negative-value):not(.over-budget):not(.alert-type),
-.view .panel span:not(.category-chip):not(.panel-tag):not(.movement-kind):not(.historical-movement):not(.income-value):not(.negative-value):not(.alert-type):not(.heading-count):not(.nav-badge):not(.notification-symbol):not(.notification-delete):not(.habits-increase):not(.habits-decrease):not(.expense-icon):not(.eyebrow):not(.motivation-kicker):not(.side-caption),
-.view .stat-card small:not(.movement-kind):not(.historical-movement):not(.income-value):not(.negative-value):not(.over-budget):not(.alert-type),
-.view .stat-card span:not(.category-chip):not(.panel-tag):not(.movement-kind):not(.historical-movement):not(.income-value):not(.negative-value):not(.alert-type):not(.heading-count):not(.nav-badge):not(.notification-symbol):not(.notification-delete):not(.habits-increase):not(.habits-decrease):not(.expense-icon):not(.eyebrow):not(.motivation-kicker):not(.side-caption) {
+.view .panel small:not(.movement-kind):not(.historical-movement):not(.income-value):not(.expense-value):not(.negative-value):not(.over-budget):not(.alert-type),
+.view .panel span:not(.category-chip):not(.panel-tag):not(.movement-kind):not(.historical-movement):not(.income-value):not(.expense-value):not(.negative-value):not(.alert-type):not(.heading-count):not(.nav-badge):not(.notification-symbol):not(.notification-delete):not(.habits-increase):not(.habits-decrease):not(.expense-icon):not(.eyebrow):not(.motivation-kicker):not(.side-caption),
+.view .stat-card small:not(.movement-kind):not(.historical-movement):not(.income-value):not(.expense-value):not(.negative-value):not(.over-budget):not(.alert-type),
+.view .stat-card span:not(.category-chip):not(.panel-tag):not(.movement-kind):not(.historical-movement):not(.income-value):not(.expense-value):not(.negative-value):not(.alert-type):not(.heading-count):not(.nav-badge):not(.notification-symbol):not(.notification-delete):not(.habits-increase):not(.habits-decrease):not(.expense-icon):not(.eyebrow):not(.motivation-kicker):not(.side-caption) {
     color:#d0bda8!important;
     opacity:1!important
 }
@@ -1712,4 +1712,155 @@ body[data-theme="charcoal"] #view-goals .pending-payment input { background:#0b2
     #view-goals .debt-payable-section .pending-grid { grid-template-columns:minmax(0,1fr); }
 }
 
+.pending-payment {
+    display:grid;
+    grid-template-columns:minmax(0,.8fr) minmax(0,1fr) auto;
+    align-items:end;
+}
+.pending-payment label {
+    display:grid;
+    min-width:0;
+    gap:4px;
+    color:#d7e2e5;
+    font-size:9px;
+}
+.pending-payment input {
+    min-width:0;
+    width:100%;
+    min-height:32px;
+    padding:6px;
+    color:#f3f7f8;
+    color-scheme:dark;
+}
+.pending-payment .btn { min-height:32px; padding:5px 8px; }
+.field-suggestion-anchor { position:relative; z-index:12; }
+.field-suggestion-anchor:focus-within { z-index:60; }
+.field-suggestion-menu {
+    position:absolute;
+    z-index:45;
+    inset-inline:0;
+    top:calc(100% + 7px);
+    display:grid;
+    gap:8px;
+    padding:10px;
+    border:1px solid #806b3a;
+    border-radius:15px;
+    background:radial-gradient(ellipse at 8% 0%,#f2c75c20,transparent 42%),linear-gradient(145deg,#1c303b,#10212c);
+    box-shadow:0 16px 34px #0009,inset 0 1px 0 #ffffff14;
+    color:#f6f1e7;
+}
+.field-suggestion-menu[hidden] { display:none!important; }
+.field-suggestion-heading {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    padding:0 3px 3px;
+    color:#ffe19a;
+    font-size:10px;
+    font-weight:850;
+    letter-spacing:.04em;
+    text-transform:uppercase;
+}
+.field-suggestion-heading small { color:#b8c8ca; font-size:9px; font-weight:600; text-transform:none; }
+.field-suggestion-options { display:grid; gap:5px; max-height:190px; overflow:auto; }
+.field-suggestion-options.amount-suggestion-options { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.field-suggestion-option {
+    display:flex;
+    min-width:0;
+    min-height:38px;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    padding:8px 10px;
+    border:1px solid #385562;
+    border-radius:11px;
+    background:linear-gradient(145deg,#1b3945,#142e39);
+    color:#f7f4ed;
+    cursor:pointer;
+    font:inherit;
+    text-align:left;
+    transition:border-color .15s ease,background .15s ease,transform .15s ease;
+}
+.field-suggestion-option:hover,
+.field-suggestion-option:focus-visible {
+    transform:translateY(-1px);
+    border-color:#f1ce76;
+    background:linear-gradient(145deg,#31505a,#1e3c46);
+    outline:none;
+}
+.field-suggestion-option strong { color:#fff1c6; font-size:11px; font-weight:800; }
+.field-suggestion-option .suggestion-chevron { color:#f0ca64; font-size:13px; font-weight:900; }
+.field-suggestion-option .suggestion-option-copy { display:grid; gap:2px; }
+.field-suggestion-option .suggestion-option-copy small { color:#b8c8ca; font-size:9px; }
+.field-suggestion-option.amount-suggestion-option { justify-content:center; gap:4px; padding:8px 6px; }
+.field-suggestion-option.amount-suggestion-option strong { font-size:10px; }
+.field-suggestion-option.amount-suggestion-option .suggestion-currency { color:#9bceb9; font-size:9px; font-weight:800; }
+.field-suggestion-option.amount-suggestion-option .suggestion-chevron { margin-left:auto; font-size:11px; }
+.movement-status-cell { min-width:112px; }
+.movement-status-select {
+    min-width:103px;
+    min-height:30px;
+    padding:5px 24px 5px 9px;
+    border:1px solid #438080;
+    border-radius:9px;
+    background:#15343d;
+    color:#a8efdc;
+    font-size:10px;
+    font-weight:800;
+}
+.movement-status-select[data-state="pendiente"] { border-color:#a77a38; background:#3a3020; color:#ffe09a; }
+.movement-status-select:disabled { opacity:.65; cursor:wait; }
+.movement-no-status { color:#8b9ba1; font-size:11px; }
+@media(max-width:520px) {
+    .pending-payment { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .pending-payment .btn { grid-column:1/-1; }
+    .field-suggestion-options.amount-suggestion-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
 
+#allRows.expenses-only .movement-status-cell { display:none; }
+
+/* Colores financieros, centralizados al final de la hoja para respetar el tema. */
+.expense-value,
+#categoryTotal,
+#view-dashboard .category-value,
+#view-dashboard .bar-value,
+.limit-info b,
+#view-reports #reportTotal,
+#view-reports #reportCompare .compare-row:nth-child(2)>b,
+#view-reports #reportCategoryBreakdown .report-cat-row b,
+#view-spending-habits .habit-values b,
+#view-spending-habits .habit-insight b,
+#view-monthly-close .close-stat:nth-child(2) strong,
+#view-monthly-close #closeCategoryRows td:nth-child(3),
+#view-monthly-close .close-history-values span:first-child b,
+.recurring-item>strong,
+.debt-card .pending-amounts b,
+#view-alerts .alert-meta span:first-child strong,
+#view-alerts .alert-meta span:nth-child(3) strong {
+    color:#ff1f1f!important;
+    font-weight:750
+}
+.income-value,
+#view-reports #reportCompare .compare-row:first-child>b {
+    color:#00e676!important;
+    font-weight:750
+}
+#view-transactions #allRows td.amount-cell.expense-value,
+#view-dashboard #recentRows td.amount-cell.expense-value,
+#view-reports #reportRows td.amount-cell.expense-value { color:#ff1f1f!important; }
+#view-transactions #allRows td.amount-cell.income-value,
+#view-dashboard #recentRows td.amount-cell.income-value,
+#view-reports #reportRows td.amount-cell.income-value { color:#00e676!important; }
+.negative-value { color:#ff1f1f!important; }
+#totalAmount.income-value,
+.report-balance-positive { color:#008f4b!important; }
+#totalAmount.negative-value,
+.report-balance-negative { color:#e60026!important; }
+#view-alerts .alert-meta span:nth-child(2) strong { color:#c7dce6!important; }
+.habits-increase { color:#ff1f1f!important; }
+.habits-decrease { color:#00e676!important; }
+.over-budget { color:#ff1f1f!important; }
+.compare-fill:not(.income-fill) { background:#a8001f!important; }
+.compare-fill.income-fill { background:#008f4b!important; }
+.budget-value { color:#269eb2!important; font-weight:750; }

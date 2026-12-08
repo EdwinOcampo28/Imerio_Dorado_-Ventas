@@ -2,13 +2,6 @@
 .stats-grid {
     grid-template-columns:repeat(3,minmax(0,1fr))
 }
-.income-value {
-    color:#a8c9a6!important;
-    font-weight:750
-}
-.negative-value {
-    color:#d4a095!important
-}
 .movement-kind {
     display:inline-block;
     margin-left:5px;

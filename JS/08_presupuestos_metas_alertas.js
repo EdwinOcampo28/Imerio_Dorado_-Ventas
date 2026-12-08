@@ -12,7 +12,7 @@ function renderBudgets(){
 }
 function budgetBar(name,used,limit,summary=false){
     const pct=limit>0?Math.min(100,used/limit*100):0,over=used>limit;
-    return `<div class="budget-progress-item${summary?' budget-progress-total':''}"><div class="budget-progress-head"><b>${esc(name)}</b><span class="${over?'over-budget':''}">${money(used)} / ${money(limit)}</span></div><div class="budget-track"><div class="budget-fill ${over?'over-budget':''}" style="width:${pct}%"></div></div><small>${over?`Excedido por ${money(used-limit)}`:`Quedan ${money(limit-used)}`}</small></div>`
+    return `<div class="budget-progress-item${summary?' budget-progress-total':''}"><div class="budget-progress-head"><b>${esc(name)}</b><span class="${over?'over-budget':''}"><b class="expense-value">${money(used)}</b> / <b class="budget-value">${money(limit)}</b></span></div><div class="budget-track"><div class="budget-fill ${over?'over-budget':''}" style="width:${pct}%"></div></div><small>${over?`Excedido por ${money(used-limit)}`:`Quedan ${money(limit-used)}`}</small></div>`
 }
 function goalIconFor(name){
     const value=String(name||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),icons=[
@@ -31,21 +31,7 @@ function renderGoals(){
         const contributionForm=pct>=100?'<p class="goal-complete">¡Meta alcanzada!</p>':'<form class="goal-contribute" data-goal-form="'+g.id+'"><input type="number" min="1" step="1" name="aporte" placeholder="Valor del aporte" required><button class="btn btn-soft" type="submit">＋ Aportar</button></form>';
         return '<article class="panel goal-card"><div class="goal-card-top"><span class="goal-symbol expense-icon" aria-hidden="true">'+goalIconFor(g.nombre)+'</span><div class="goal-card-actions"><button class="icon-btn" type="button" data-goal-edit="'+g.id+'" title="Editar meta" aria-label="Editar meta '+esc(g.nombre)+'">✎</button><button class="icon-btn delete" type="button" data-goal-delete="'+g.id+'" title="Eliminar meta" aria-label="Eliminar meta">×</button></div></div><h2>'+esc(g.nombre)+'</h2><div class="goal-amounts"><strong>'+money(g.ahorrado)+'</strong><span>de '+money(g.objetivo)+'</span></div><div class="budget-track"><div class="budget-fill" style="width:'+pct+'%"></div></div><div class="goal-progress-foot"><span>'+Math.round(pct)+'% completado</span><span>'+(g.fecha?'Meta: '+fmtDate(g.fecha):'Sin fecha objetivo')+'</span></div><section class="contribution-summary"><div class="contribution-summary-head"><b>Resumen de aportes</b><span>'+g.aportes.length+' '+(g.aportes.length===1?'registro':'registros')+'</span></div><div class="contribution-total">'+money(aporteTotal)+' <small>aportado en total</small></div>'+contributionHtml+'</section>'+contributionForm+'</article>'
     }).join(''):'<div class="panel empty-state"><span class="empty-illustration">◎</span><br>Aún no tienes metas de ahorro.<span class="empty-copy">Crea tu primera meta y registra tus aportes para ver el progreso.</span></div>';
-    renderPendingBalances();
     renderDebtBalances();
-}
-function renderPendingBalances(){
-    const list=$('#pendingList');
-    if(!list)return;
-    const items=Array.isArray(state.pendientes)?state.pendientes:[],open=items.filter(x=>Math.max(0,Number(x.monto)-Number(x.abonado||0))>0),total=open.reduce((n,x)=>n+Math.max(0,Number(x.monto)-Number(x.abonado||0)),0);
-    $('#pendingTotal').textContent=money(total);
-    $('#pendingCount').textContent=open.length+' '+(open.length===1?'persona debe':'personas deben');
-    list.innerHTML=items.length?[...items].sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||''))).map(item=>{
-        const due=Math.max(0,Number(item.monto)-Number(item.abonado||0)),paid=due<=0,payments=Array.isArray(item.pagos)?item.pagos:[];
-        const history=payments.length?'<details class="pending-payments"><summary>'+payments.length+' '+(payments.length===1?'abono':'abonos')+'</summary>'+payments.map(p=>'<div><span>'+fmtDate(p.fecha)+'</span><b>'+money(p.monto)+'</b></div>').join('')+'</details>':'';
-        const paymentForm=paid?'<p class="pending-settled-note">Este registro quedó saldado y se conserva aquí como historial.</p>':'<form class="pending-payment" data-pending-payment="'+item.id+'"><label class="sr-only" for="pending-pay-'+item.id+'">Registrar abono de '+esc(item.persona||'persona')+'</label><input id="pending-pay-'+item.id+'" type="number" min="1" max="'+due+'" step="1" name="abono" placeholder="Registrar abono" required><button class="btn btn-soft" type="submit">＋ Abonar</button></form>';
-        return '<article class="pending-card '+(paid?'is-settled':'')+'"><div class="pending-card-top"><span class="expense-icon pending-icon" aria-hidden="true">↗</span><div class="pending-person"><h3>'+esc(item.persona||'Sin nombre')+'</h3><p>'+esc(item.concepto||'Saldo pendiente')+(item.fecha?' · Registrado '+fmtDate(item.fecha):'')+'</p></div><div class="pending-card-actions"><button class="icon-btn" type="button" data-pending-edit="'+item.id+'" title="Editar saldo pendiente" aria-label="Editar saldo de '+esc(item.persona||'persona')+'">✎</button><button class="icon-btn delete" type="button" data-pending-delete="'+item.id+'" title="Eliminar saldo pendiente" aria-label="Eliminar saldo pendiente de '+esc(item.persona||'persona')+'">×</button></div></div><div class="pending-amounts"><span>Prestado / acordado <b>'+money(item.monto)+'</b></span><span>Abonado <b>'+money(item.abonado||0)+'</b></span><strong class="'+(paid?'pending-paid':'')+'">'+(paid?'Pagado':'Debe '+money(due))+'</strong></div>'+(item.fechaVencimiento?'<p class="pending-due">Fecha acordada: '+fmtDate(item.fechaVencimiento)+'</p>':'')+(item.notas?'<p class="pending-notes">'+esc(item.notas)+'</p>':'')+history+paymentForm+'</article>'
-    }).join(''):'<div class="panel empty-state"><span class="empty-illustration">↗</span><br>No tienes saldos pendientes.<span class="empty-copy">Registra aquí las personas que te deben. Estos saldos se guardan aparte y no afectan movimientos, ingresos, presupuestos ni metas de ahorro.</span></div>';
 }
 function renderDebtBalances(){
     const list=$('#debtList');

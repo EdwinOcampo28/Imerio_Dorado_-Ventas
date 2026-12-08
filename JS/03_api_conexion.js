@@ -2,9 +2,13 @@ function isIncomeCategory(value){
     return /^ingresos?$/i.test(String(value||'').trim())
 }
 function normalizeMovementCategory(type,value){
-    if(type==='ingreso')return 'Ingreso';
-    const category=String(value||'Otros').trim()||'Otros';
-    return isIncomeCategory(category)?'Otros':category
+    const category=String(value||'').trim();
+    if(type==='ingreso')return category||'Ingreso';
+    const expenseCategory=category||'Otros';
+    return isIncomeCategory(expenseCategory)?'Otros':expenseCategory
+}
+function normalizeMovementStatus(value){
+    return value==='pendiente'?'pendiente':'pago'
 }
 function addISOCalendarDays(value,days){
     const parts=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -162,6 +166,7 @@ opts={
         'Educación',
         'Entretenimiento',
         'Salud',
+        'Mama',
         'Ropa',
         'Mascotas',
         'Hogar',
@@ -174,7 +179,6 @@ opts={
         presupuestos:localDB.presupuestos,
         metas:localDB.metas,
         cierres:localDB.cierres,
-        pendientes:localDB.pendientes||[],
         deudas:localDB.deudas||[],
         alerts_created:makeLimitAlerts()
     }
@@ -188,12 +192,14 @@ opts={
             monto:Number(body.monto),
             tipo:movementType,
             categoria:normalizeMovementCategory(movementType,body.categoria),
+            ...(movementType==='ingreso'?{estadoPago:normalizeMovementStatus(body.estadoPago)}:{}),
             descripcion:String(body.descripcion||'').trim(),
             fecha:String(body.fecha||todayISO()),
             registradoEn:new Date().toISOString()
         }
         ;
         if(!(g.monto>0)||!g.descripcion||!/^\d{4}-\d{2}-\d{2}$/.test(g.fecha))throw Error('Completa todos los campos con datos válidos.');
+        if(g.categoria==='Mama'&&todayISO()<FEATURE_EFFECTIVE_DATE)throw Error('La categoría Mama no está disponible.');
         localDB.gastos.push(g);
         const alerts_created=g.tipo==='gasto'?makeLimitAlerts():[];
         persist();
@@ -202,7 +208,7 @@ opts={
             alerts_created
         }
     }
-    let m=path.match(/^\/api\/gastos\/(\d+)(?:\/edit)?$/);
+    let m=path.match(/^\/api\/gastos\/(\d+)(?:\/(edit|status))?$/);
     if(m){
         const id=Number(m[1]),
         i=localDB.gastos.findIndex(g=>Number(g.id)===id);
@@ -216,17 +222,28 @@ opts={
         }
         if(method==='POST'){
             if(i<0)throw Error('No se encontró el movimiento.');
+            if(m[2]==='status'){
+                if(localDB.gastos[i].tipo!=='ingreso')throw Error('El estado Pago/Pendiente solo se aplica a los ingresos.');
+                if(!['pago','pendiente'].includes(body.estadoPago))throw Error('Selecciona un estado válido.');
+                localDB.gastos[i].estadoPago=normalizeMovementStatus(body.estadoPago);
+                persist();
+                return {gasto:localDB.gastos[i]}
+            }
             const movementType=body.tipo==='ingreso'?'ingreso':'gasto';
             localDB.gastos[i]={
                 ...localDB.gastos[i],
                 monto:Number(body.monto),
                 tipo:movementType,
                 categoria:normalizeMovementCategory(movementType,body.categoria),
+                ...(movementType==='ingreso'?{estadoPago:body.estadoPago===undefined?normalizeMovementStatus(localDB.gastos[i].estadoPago):normalizeMovementStatus(body.estadoPago)}:{}),
                 descripcion:String(body.descripcion||'').trim(),
                 fecha:String(body.fecha)
             }
             ;
+            if(movementType!=='ingreso')delete localDB.gastos[i].estadoPago;
             if(!(localDB.gastos[i].monto>0)||!localDB.gastos[i].descripcion)throw Error('Revisa el monto y la descripción.');
+            if(!/^\d{4}-\d{2}-\d{2}$/.test(localDB.gastos[i].fecha))throw Error('Selecciona una fecha válida.');
+            if(localDB.gastos[i].categoria==='Mama'&&todayISO()<FEATURE_EFFECTIVE_DATE)throw Error('La categoría Mama no está disponible.');
             const alerts_created=localDB.gastos[i].tipo==='gasto'?makeLimitAlerts():[];
             persist();
             return {
@@ -286,7 +303,8 @@ opts={
             aportes:initial>0?[{
                 monto:initial,
                 fecha:todayISO(),
-                tipo:'inicial'
+                tipo:'inicial',
+                registradoEn:new Date().toISOString()
             }
             ]:[]
         }
@@ -328,7 +346,8 @@ opts={
             goal.aportes.push({
                 monto:aplicado,
                 fecha:todayISO(),
-                tipo:'aporte'
+                tipo:'aporte',
+                registradoEn:new Date().toISOString()
             }
             );
             persist();
@@ -347,29 +366,6 @@ opts={
             config:localDB.config,
             alerts:localDB.alerts,
             dashboard:calcDashboard()
-        }
-    }
-    if(path==='/api/pending'&&method==='POST'){
-        const persona=String(body.persona||'').trim(),monto=Number(body.monto),concepto=String(body.concepto||'').trim();
-        if(persona.length<2||!(monto>0))throw Error('Escribe el nombre de la persona y un monto mayor que cero.');
-        const pending={id:Date.now(),persona,concepto,monto,abonado:0,fecha:String(body.fecha||todayISO()),fechaVencimiento:String(body.fechaVencimiento||''),notas:String(body.notas||'').trim(),pagos:[]};
-        localDB.pendientes=Array.isArray(localDB.pendientes)?localDB.pendientes:[];localDB.pendientes.push(pending);persist();return {pendientes:localDB.pendientes}
-    }
-    let pm=path.match(/^\/api\/pending\/(\d+)$/);
-    if(pm){
-        const idx=(localDB.pendientes||[]).findIndex(x=>Number(x.id)===Number(pm[1]));
-        if(idx<0)throw Error('No se encontró el saldo pendiente.');
-        if(method==='PUT'){
-            const item=localDB.pendientes[idx],persona=String(body.persona||'').trim(),monto=Number(body.monto),abonado=Number(item.abonado||0);
-            if(persona.length<2||!(monto>0))throw Error('Escribe el nombre de la persona y un monto mayor que cero.');
-            if(monto<abonado)throw Error(`El monto no puede ser menor a lo ya abonado (${money(abonado)}).`);
-            item.persona=persona;item.monto=monto;item.concepto=String(body.concepto||'').trim();item.fechaVencimiento=String(body.fechaVencimiento||'');item.notas=String(body.notas||'').trim();persist();return {pendientes:localDB.pendientes}
-        }
-        if(method==='DELETE'){localDB.pendientes.splice(idx,1);persist();return {pendientes:localDB.pendientes}}
-        if(method==='POST'){
-            const item=localDB.pendientes[idx],due=Math.max(0,Number(item.monto)-Number(item.abonado||0)),abono=Number(body.abono);
-            if(!(abono>0)||abono>due)throw Error(`El abono debe ser mayor que cero y no superar ${money(due)}.`);
-            item.abonado=Number(item.abonado||0)+abono;item.pagos=Array.isArray(item.pagos)?item.pagos:[];item.pagos.push({monto:abono,fecha:todayISO()});persist();return {pendientes:localDB.pendientes}
         }
     }
     if(path==='/api/debts'&&method==='POST'){
@@ -403,14 +399,12 @@ opts={
     ;
     if(path==='/api/import'&&method==='POST'){
         if(!Array.isArray(body.gastos))throw Error('El respaldo no contiene movimientos válidos.');
-        localDB.gastos=body.gastos.map((g,
-        i)=>({
-            ...g,
-            id:Number(g.id)||i+1,
-            monto:Number(g.monto),
-            tipo:g.tipo==='ingreso'?'ingreso':'gasto'
-        }
-        )).filter(g=>g.monto>0&&g.descripcion&&g.fecha);
+        localDB.gastos=body.gastos.map((g,i)=>{
+            const movement={...g,id:Number(g.id)||i+1,monto:Number(g.monto),tipo:g.tipo==='ingreso'?'ingreso':'gasto'};
+            if(movement.tipo==='ingreso')movement.estadoPago=normalizeMovementStatus(g.estadoPago);
+            else delete movement.estadoPago;
+            return movement
+        }).filter(g=>g.monto>0&&g.descripcion&&g.fecha);
         if(body.config)localDB.config={
             ...DEFAULT_CONFIG,
             ...body.config,
@@ -435,7 +429,6 @@ opts={
             presupuestos:localDB.presupuestos,
             metas:localDB.metas,
             cierres:localDB.cierres,
-            pendientes:localDB.pendientes||[],
             deudas:localDB.deudas||[],
         }
     }
